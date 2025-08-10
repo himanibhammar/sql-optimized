@@ -37,12 +37,36 @@ import {
 import { optimizationAPI } from '../services/api';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import {
+
+  IconButton,
+  Tooltip,
+  TextField,
+} from '@mui/material';
+
+import {
+
+  ContentCopy as ContentCopyIcon,
+  Edit as EditIcon,
+} from '@mui/icons-material';
+
 
 const QueryOptimizer = ({ originalQuery, onOptimized, schema }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [optimizationResult, setOptimizationResult] = useState(null);
   const [tabValue, setTabValue] = useState(0);
+  const [editMode, setEditMode] = useState(false);
+const [editableQuery, setEditableQuery] = useState(originalQuery.sql);
+const [copied, setCopied] = useState(false);
+// 🔁 Update editable query when new query is selected
+React.useEffect(() => {
+  setEditableQuery(originalQuery.sql);
+  setOptimizationResult(null); // Optional: clear old result on new query
+  setEditMode(false); // Optional: exit edit mode if it was on
+}, [originalQuery]);
+
+
 
   const handleOptimize = async () => {
     setLoading(true);
@@ -66,6 +90,12 @@ const QueryOptimizer = ({ originalQuery, onOptimized, schema }) => {
       setLoading(false);
     }
   };
+  const handleCopy = (text) => {
+  navigator.clipboard.writeText(text);
+  setCopied(true);
+  setTimeout(() => setCopied(false), 1500);
+};
+
 
   const getImprovementColor = (improvement) => {
     if (improvement > 20) return 'success';
@@ -311,17 +341,70 @@ const QueryOptimizer = ({ originalQuery, onOptimized, schema }) => {
             )}
           </Box>
           
-          <SyntaxHighlighter
-            language="sql"
-            style={tomorrow}
-            customStyle={{
-              borderRadius: '8px',
-              fontSize: '14px',
-              margin: 0,
-            }}
-          >
-            {originalQuery.sql}
-          </SyntaxHighlighter>
+          <Box position="relative">
+  {!editMode ? (
+    <>
+      <SyntaxHighlighter
+        language="sql"
+        style={tomorrow}
+        customStyle={{
+          borderRadius: '8px',
+          fontSize: '14px',
+          margin: 0,
+        }}
+      >
+        {editableQuery}
+      </SyntaxHighlighter>
+      <Box position="absolute" top={8} right={8} display="flex" gap={1}>
+        <Tooltip title="Edit">
+  <IconButton onClick={() => setEditMode(true)} size="small">
+    <EditIcon fontSize="small" sx={{ color: '#ffffff' }} />
+  </IconButton>
+</Tooltip>
+<Tooltip title={copied ? "Copied!" : "Copy"}>
+  <IconButton onClick={() => handleCopy(editableQuery)} size="small">
+    <ContentCopyIcon fontSize="small" sx={{ color: '#ffffff' }} />
+  </IconButton>
+</Tooltip>
+
+      </Box>
+    </>
+  ) : (
+    <>
+      <TextField
+        fullWidth
+        multiline
+        minRows={4}
+        value={editableQuery}
+        onChange={(e) => setEditableQuery(e.target.value)}
+        sx={{ fontFamily: 'monospace', mb: 1 }}
+      />
+      <Box display="flex" justifyContent="flex-end" gap={1}>
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={() => {
+            setEditMode(false);
+            setEditableQuery(originalQuery.sql); // Reset on cancel
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          variant="contained"
+          size="small"
+          onClick={() => {
+            setEditMode(false);
+            // If you want to actually update originalQuery, you can do it via prop callback
+          }}
+        >
+          Save
+        </Button>
+      </Box>
+    </>
+  )}
+</Box>
+
         </CardContent>
       </Card>
 
