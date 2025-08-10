@@ -31,17 +31,37 @@ import {
 import { queryAPI } from '../services/api';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import {
+  TextField,
+  IconButton,
+  Tooltip,
+} from '@mui/material';
+import {
+  ContentCopy as ContentCopyIcon,
+  Edit as EditIcon,
+} from '@mui/icons-material';
+
+
 
 const QueryExecutor = ({ query, onExecuted, results }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [executionResults, setExecutionResults] = useState(results);
+  const [editMode, setEditMode] = useState(false);
+  const [editableQuery, setEditableQuery] = useState(query?.optimized_query || query?.sql || '');
+  const [copied, setCopied] = useState(false);
+React.useEffect(() => {
+  setEditableQuery(query?.optimized_query || query?.sql || '');
+  setExecutionResults(null); // Optional: reset results when query changes
+  setEditMode(false);        // Optional: exit edit mode
+}, [query]);
+
   const [tabValue, setTabValue] = useState(0);  const executeQuery = async () => {
     setLoading(true);
     setError('');
 
     try {
-      const queryToExecute = query?.optimized_query || query?.sql;
+  const queryToExecute = editableQuery;
       
       if (!queryToExecute) {
         setError('No query available to execute');
@@ -63,6 +83,11 @@ const QueryExecutor = ({ query, onExecuted, results }) => {
       setLoading(false);
     }
   };
+  const handleCopy = (text) => {
+  navigator.clipboard.writeText(text);
+  setCopied(true);
+  setTimeout(() => setCopied(false), 1500);
+};
 
   const formatExecutionTime = (time) => {
     if (time < 1000) {
@@ -164,17 +189,70 @@ const QueryExecutor = ({ query, onExecuted, results }) => {
             )}
           </Box>
           
-          <SyntaxHighlighter
-            language="sql"
-            style={tomorrow}
-            customStyle={{
-              borderRadius: '8px',
-              fontSize: '14px',
-              margin: 0,
-            }}
-          >
-            {query.optimized_query || query.sql}
-          </SyntaxHighlighter>
+         <Box position="relative">
+  {!editMode ? (
+    <>
+      <SyntaxHighlighter
+        language="sql"
+        style={tomorrow}
+        customStyle={{
+          borderRadius: '8px',
+          fontSize: '14px',
+          margin: 0,
+        }}
+      >
+        {editableQuery}
+      </SyntaxHighlighter>
+      <Box position="absolute" top={8} right={8} display="flex" gap={1}>
+        <Tooltip title="Edit">
+  <IconButton onClick={() => setEditMode(true)} size="small">
+    <EditIcon fontSize="small" sx={{ color: '#ffffff' }} />
+  </IconButton>
+</Tooltip>
+<Tooltip title={copied ? "Copied!" : "Copy"}>
+  <IconButton onClick={() => handleCopy(editableQuery)} size="small">
+    <ContentCopyIcon fontSize="small" sx={{ color: '#ffffff' }} />
+  </IconButton>
+</Tooltip>
+
+      </Box>
+    </>
+  ) : (
+    <>
+      <TextField
+        fullWidth
+        multiline
+        minRows={4}
+        value={editableQuery}
+        onChange={(e) => setEditableQuery(e.target.value)}
+        sx={{ fontFamily: 'monospace', mb: 1 }}
+      />
+      <Box display="flex" justifyContent="flex-end" gap={1}>
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={() => {
+            setEditMode(false);
+            setEditableQuery(query?.optimized_query || query?.sql || '');
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          variant="contained"
+          size="small"
+          onClick={() => {
+            setEditMode(false);
+            // You can optionally propagate this change up with a callback
+          }}
+        >
+          Save
+        </Button>
+      </Box>
+    </>
+  )}
+</Box>
+
         </CardContent>
       </Card>
 
