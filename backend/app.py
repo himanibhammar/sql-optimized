@@ -17,11 +17,13 @@ app.config['DEBUG'] = os.getenv('FLASK_DEBUG', 'True').lower() == 'true'
 from routes.database import database_bp
 from routes.query import query_bp
 from routes.optimization import optimization_bp
+from routes.compare import compare_bp
 
 # Register blueprints
 app.register_blueprint(database_bp, url_prefix='/api/database')
 app.register_blueprint(query_bp, url_prefix='/api/query')
 app.register_blueprint(optimization_bp, url_prefix='/api/optimization')
+app.register_blueprint(compare_bp, url_prefix='/api/compare')
 
 @app.route('/')
 def index():

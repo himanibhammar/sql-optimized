@@ -24,6 +24,7 @@ class DatabaseManager:
         self.engine = None
         self.connection = None
         self.db_type = None
+        self.db_uri = None 
         
     def connect(self, db_config: Dict[str, Any]) -> Dict[str, Any]:
         """Connect to database with given configuration"""
@@ -48,6 +49,9 @@ class DatabaseManager:
                 'success': False,
                 'error': str(e)
             }
+    def get_db_uri(self):
+        """Returns the stored database connection URI."""
+        return self.db_uri
     
     def _connect_sqlite(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """Connect to SQLite database"""
@@ -57,9 +61,10 @@ class DatabaseManager:
             conn = sqlite3.connect(db_path)
             conn.close()
             
-            self.engine = create_engine(f'sqlite:///{db_path}')
+            connection_string = f'sqlite:///{db_path}'
+            self.db_uri = connection_string
+            self.engine = create_engine(connection_string)
             self.connection = self.engine.connect()
-            
             return {
                 'success': True,
                 'message': f'Connected to SQLite database: {db_path}',
@@ -89,7 +94,10 @@ class DatabaseManager:
             )
             conn.close()
             
-            connection_string = f'mysql+mysqlconnector://{user}:{password}@{host}:{port}/{database}'
+            connection_string = f"mysql+mysqlconnector://{config['user']}:{config['password']}@{config['host']}:{config.get('port', 3306)}/{config['database']}"
+            self.db_uri = connection_string # Store the connection string
+            # --- END OF FIX ---
+
             self.engine = create_engine(connection_string)
             self.connection = self.engine.connect()
             
@@ -122,7 +130,10 @@ class DatabaseManager:
             )
             conn.close()
             
-            connection_string = f'postgresql+psycopg2://{user}:{password}@{host}:{port}/{database}'
+            connection_string = f"postgresql+psycopg2://{config['user']}:{config['password']}@{config['host']}:{config.get('port', 5432)}/{config['database']}"
+            self.db_uri = connection_string # Store the connection string
+            # --- END OF FIX ---
+            
             self.engine = create_engine(connection_string)
             self.connection = self.engine.connect()
             

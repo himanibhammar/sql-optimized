@@ -1,362 +1,131 @@
-import requests
-import json
 import os
-from typing import Dict, List, Any, Optional
-import logging
+import json
+from models.rag_system import RAGSystem
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# This is where you would import your actual Ollama library
+# For example: from ollama import Client
 
 class OllamaLLM:
-    """Manages Ollama LLM interactions"""
-    
+    """
+    A self-contained service class to handle all interactions with the Ollama LLM.
+    It manages its own RAG system and provides methods for both query generation
+    and optimization.
+    """
     def __init__(self):
-        self.base_url = os.getenv('OLLAMA_BASE_URL', 'http://localhost:11434')
-        self.query_generation_model = os.getenv('QUERY_GENERATION_MODEL', 'codellama:7b')
-        self.query_optimization_model = os.getenv('QUERY_OPTIMIZATION_MODEL', 'sqlcoder:latest')
-        self.timeout = int(os.getenv('OLLAMA_TIMEOUT', '180'))  # Default 3 minutes
-    
-    def generate_sql_query(self, natural_language: str, schema: Dict[str, Any]) -> Dict[str, Any]:
-        """Generate SQL query from natural language using Code Llama"""
+        """
+        Initializes the Ollama LLM wrapper, creating its own RAG system instance.
+        """
+        # --- RAG System Initialization ---
+        # The RAG system is created and managed internally by the LLM class.
+        # It determines the path to chroma_db relative to the backend folder's execution context.
+        chroma_db_path = os.path.join(os.getcwd(), 'chroma_db')
+        collection_name = "samsung_business_logic"
+        self.rag_system = RAGSystem(chroma_path=chroma_db_path, collection_name=collection_name)
+
+        # --- Ollama Client Initialization ---
+        # This is where you would initialize your connection to the Ollama server.
+        # self.client = Client(host=os.getenv('OLLAMA_HOST', 'http://localhost:11434'))
+        self.query_generation_model = "codellama:7b-instruct"
+        self.query_optimization_model = "codellama:13b-instruct" # Using a more powerful model for optimization
+        
+        print("OllamaLLM service initialized successfully.")
+
+    def _construct_generation_prompt(self, user_query: str, schema: str, context: list[str]) -> str:
+        """Builds the prompt for the query generation task."""
+        context_str = "\n\n".join(context)
+        return f"""
+        You are an expert SQL analyst for Samsung. Your task is to write 3 distinct variations of a SQL query that answer the user's request.
+        Use the provided database schema and business context. The response must be a single, well-formatted JSON object.
+        The JSON object should contain a list called "queries", where each item in the list has a "label" (e.g., "CTE Version", "Subquery Version") and the corresponding "sql".
+
+        --- DATABASE SCHEMA ---
+        {schema}
+        
+        --- BUSINESS CONTEXT & EXAMPLES ---
+        {context_str}
+        
+        --- USER'S REQUEST ---
+        {user_query}
+        
+        --- RESPONSE (JSON ONLY) ---
+        """
+
+    def _construct_optimization_prompt(self, sql_query: str, db_dialect: str) -> str:
+        """Builds the prompt for the query optimization task."""
+        return f"""
+        You are an expert database administrator specializing in SQL performance tuning for the '{db_dialect}' dialect.
+        Your task is to analyze and rewrite the following SQL query to be more efficient.
+        Provide your response as a single, well-formatted JSON object with two keys: "optimized_sql" and "explanation".
+
+        --- ORIGINAL SQL QUERY ---
+        {sql_query}
+
+        --- INSTRUCTIONS ---
+        1. Analyze the query for performance bottlenecks.
+        2. Rewrite the query to be more efficient using standard optimization techniques (e.g., replace 'SELECT *', use CTEs, ensure JOINs are on indexed columns).
+        3. Provide a brief, clear explanation of the changes you made.
+
+        --- RESPONSE (JSON ONLY) ---
+        """
+
+    def generate_sql_query(self, user_query: str, schema: str):
+        """
+        Generates three SQL query variations using the RAG system.
+        This function is called by the '/api/query/generate' route.
+        """
         try:
-            # Prepare schema context
-            schema_context = self._format_schema_for_prompt(schema)
+            retrieved_context = self.rag_system.retrieve_context(user_query)
+            prompt = self._construct_generation_prompt(user_query, schema, retrieved_context)
             
-            prompt = f"""You are an expert SQL query generator. Convert the following natural language question into a SQL query.
-
-Database Schema:
-{schema_context}
-
-Natural Language Question: {natural_language}
-
-Instructions:
-1. Generate ONLY SELECT statements - no CREATE, INSERT, UPDATE, DELETE statements
-2. Use proper SQL syntax for the database type: {schema.get('database_type', 'generic')}
-3. Include appropriate JOINs if multiple tables are needed
-4. Use proper column names and table names from the schema
-5. Add appropriate WHERE clauses, ORDER BY, GROUP BY as needed
-6. Generate clean, executable SQL without explanations
-
-Generate 3 different SQL query variations with different approaches:
-
-Query 1 (Simple approach):
-Query 2 (Optimized approach):
-Query 3 (Alternative approach):
-
-Format each query on a separate line starting with "Query N:"
-"""
-
-            response = self._call_ollama(self.query_generation_model, prompt)
+            # --- START LLM INTEGRATION (GENERATION) ---
+            # Replace this placeholder with your actual Ollama API call.
+            # response = self.client.chat(model=self.query_generation_model, messages=[{'role': 'user', 'content': prompt}], format='json')
+            # parsed_json = json.loads(response['message']['content'])
             
-            if response['success']:
-                queries = self._parse_multiple_queries(response['content'])
-                return {
-                    'success': True,
-                    'queries': queries,
-                    'model_used': self.query_generation_model
-                }
-            else:
-                return response
-                
+            # Placeholder JSON response for demonstration.
+            parsed_json = {
+                "queries": [
+                    {"label": "CTE Version", "sql": "WITH analysis AS (SELECT * FROM sa_log_behavior_399) SELECT COUNT(*) FROM analysis;"},
+                    {"label": "Subquery Version", "sql": "SELECT COUNT(*) FROM (SELECT * FROM sa_log_behavior_399) AS sub;"},
+                    {"label": "Direct Join Version", "sql": "SELECT COUNT(a.deviceid) FROM sa_log_behavior_399 a JOIN query_1_model b ON a.dvc_modl_id = b.dvc_modl_id;"}
+                ]
+            }
+            # --- END LLM INTEGRATION (GENERATION) ---
+
+            return {"success": True, "queries": parsed_json.get('queries', []), "model_used": self.query_generation_model}
+
         except Exception as e:
-            logger.error(f"SQL generation error: {str(e)}")
-            return {
-                'success': False,
-                'error': f'Failed to generate SQL query: {str(e)}'
-            }
-    
-    def optimize_query(self, query: str, schema: Dict[str, Any], performance_context: str = "") -> Dict[str, Any]:
-        """Optimize SQL query using SQL Coder"""
+            print(f"Error in generate_sql_query: {e}")
+            return {"success": False, "error": str(e)}
+
+    def optimize_query(self, sql_query: str, db_dialect: str):
+        """
+        Optimizes a single SQL query.
+        This function is called by the '/api/optimization/optimize' route.
+        """
         try:
-            schema_context = self._format_schema_for_prompt(schema)
-            
-            prompt = f"""You are an expert SQL query optimizer. Optimize the following SQL query for better performance.
+            prompt = self._construct_optimization_prompt(sql_query, db_dialect)
 
-Database Schema:
-{schema_context}
+            # --- START LLM INTEGRATION (OPTIMIZATION) ---
+            # Replace this placeholder with your actual Ollama API call.
+            # response = self.client.chat(model=self.query_optimization_model, messages=[{'role': 'user', 'content': prompt}], format='json')
+            # parsed_json = json.loads(response['message']['content'])
 
-Current Query:
-{query}
-
-Performance Context:
-{performance_context}
-
-Database Type: {schema.get('database_type', 'generic')}
-
-Instructions:
-1. Generate ONLY a clean SELECT statement - no CREATE INDEX or other statements
-2. Analyze the query for performance bottlenecks
-3. Suggest optimizations such as:
-   - Better WHERE clause ordering
-   - JOIN optimization
-   - Subquery to JOIN conversion
-   - Query restructuring
-4. Provide the optimized query without explanations
-
-Provide your response in this format:
-OPTIMIZED_QUERY:
-[optimized SQL query here]
-
-OPTIMIZATION_EXPLANATION:
-[brief explanation of changes made]
-
-PERFORMANCE_IMPACT:
-[expected performance improvements]
-"""
-
-            response = self._call_ollama(self.query_optimization_model, prompt)
-            
-            if response['success']:
-                optimization_result = self._parse_optimization_response(response['content'])
-                return {
-                    'success': True,
-                    'optimized_query': optimization_result['query'],
-                    'explanation': optimization_result['explanation'],
-                    'performance_impact': optimization_result['performance_impact'],
-                    'model_used': self.query_optimization_model
-                }
-            else:
-                return response
-                
-        except Exception as e:
-            logger.error(f"Query optimization error: {str(e)}")
-            return {
-                'success': False,
-                'error': f'Failed to optimize query: {str(e)}'
+            # Placeholder JSON response for demonstration.
+            parsed_json = {
+                "optimized_sql": f"SELECT\n    -- Optimized for {db_dialect}\n    column1, column2\nFROM\n    your_table\nWHERE\n    condition = true;",
+                "explanation": "Replaced 'SELECT *' with specific columns to reduce I/O and improve readability. This is a sample explanation."
             }
-    
-    def _format_schema_for_prompt(self, schema: Dict[str, Any]) -> str:
-        """Format schema information for LLM prompt"""
-        if not schema or 'tables' not in schema:
-            return "No schema information available"
-        
-        schema_text = []
-        for table_name, table_info in schema['tables'].items():
-            schema_text.append(f"Table: {table_name}")
-            
-            # Add columns
-            for column in table_info.get('columns', []):
-                nullable = "NULL" if column['nullable'] else "NOT NULL"
-                pk_text = " PRIMARY KEY" if column.get('primary_key') else ""
-                schema_text.append(f"  - {column['name']}: {column['type']} {nullable}{pk_text}")
-            
-            # Add foreign keys
-            for fk in table_info.get('foreign_keys', []):
-                schema_text.append(f"  - Foreign Key: {fk['column']} -> {fk['referenced_table']}.{fk['referenced_column']}")
-            
-            # Add indexes
-            for idx in table_info.get('indexes', []):
-                unique_text = "UNIQUE " if idx['unique'] else ""
-                schema_text.append(f"  - {unique_text}Index: {idx['name']} on ({', '.join(idx['columns'])})")
-            
-            schema_text.append("")  # Empty line between tables
-        
-        return "\n".join(schema_text)
-    
-    def _call_ollama(self, model: str, prompt: str) -> Dict[str, Any]:
-        """Make API call to Ollama"""
-        try:
-            url = f"{self.base_url}/api/generate"
-            
-            payload = {
-                "model": model,
-                "prompt": prompt,
-                "stream": False,
-                "options": {
-                    "temperature": 0.1,  # Low temperature for more deterministic code generation
-                    "top_p": 0.9,
-                    "num_predict": 1000
-                }
-            }
-            
-            response = requests.post(url, json=payload, timeout=self.timeout)
-            response.raise_for_status()
-            
-            result = response.json()
+            # --- END LLM INTEGRATION (OPTIMIZATION) ---
             
             return {
-                'success': True,
-                'content': result.get('response', ''),
-                'model': model
-            }
-            
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Ollama API error: {str(e)}")
-            return {
-                'success': False,
-                'error': f'Ollama API call failed: {str(e)}'
-            }
-        except Exception as e:
-            logger.error(f"Unexpected error in Ollama call: {str(e)}")
-            return {
-                'success': False,
-                'error': f'Unexpected error: {str(e)}'
-            }
-    
-    def _parse_multiple_queries(self, content: str) -> List[Dict[str, Any]]:
-        """Parse multiple queries from LLM response"""
-        queries = []
-        lines = content.split('\n')
-        current_query = []
-        current_label = ""
-        
-        for line in lines:
-            line = line.strip()
-            if line.startswith('Query'):
-                if current_query and current_label:
-                    query_text = '\n'.join(current_query).strip()
-                    if query_text:
-                        # Clean the query text
-                        cleaned_query = self._clean_query_text(query_text)
-                        if cleaned_query:
-                            queries.append({
-                                'label': current_label,
-                                'sql': cleaned_query,
-                                'approach': self._extract_approach_from_label(current_label)
-                            })
-                
-                current_label = line
-                current_query = []
-            elif line and not line.startswith('Query'):
-                current_query.append(line)
-        
-        # Add the last query
-        if current_query and current_label:
-            query_text = '\n'.join(current_query).strip()
-            if query_text:
-                cleaned_query = self._clean_query_text(query_text)
-                if cleaned_query:
-                    queries.append({
-                        'label': current_label,
-                        'sql': cleaned_query,
-                        'approach': self._extract_approach_from_label(current_label)
-                    })
-        
-        # If no labeled queries found, try to extract any SQL-looking content
-        if not queries:
-            # Simple fallback: look for SQL keywords
-            sql_lines = []
-            for line in lines:
-                if any(keyword in line.upper() for keyword in ['SELECT', 'FROM', 'WHERE', 'JOIN', 'GROUP BY', 'ORDER BY']):
-                    sql_lines.append(line)
-            
-            if sql_lines:
-                query_text = '\n'.join(sql_lines)
-                cleaned_query = self._clean_query_text(query_text)
-                if cleaned_query:
-                    queries.append({
-                        'label': 'Generated Query',
-                        'sql': cleaned_query,
-                        'approach': 'basic'
-                    })
-        
-        return queries
-    
-    def _clean_query_text(self, query_text: str) -> str:
-        """Clean query text by removing non-SQL content"""
-        # Remove markdown code blocks
-        query_text = query_text.replace('```sql', '').replace('```', '')
-        
-        # Split into lines and filter
-        lines = query_text.split('\n')
-        sql_lines = []
-        
-        for line in lines:
-            line = line.strip()
-            # Skip empty lines and explanatory text
-            if not line:
-                continue
-            # Skip lines that look like explanations
-            if line.lower().startswith(('this query', 'the query', 'here', 'explanation')):
-                continue
-            # Only keep lines that look like SQL
-            if any(keyword in line.upper() for keyword in [
-                'SELECT', 'FROM', 'WHERE', 'JOIN', 'GROUP BY', 'ORDER BY', 
-                'HAVING', 'UNION', 'LIMIT', 'OFFSET', 'AS', 'AND', 'OR'
-            ]) or line.endswith(';') or line.endswith(','):
-                sql_lines.append(line)
-        
-        # Join the SQL lines
-        cleaned_query = '\n'.join(sql_lines).strip()
-        
-        # Remove trailing semicolon if present (we'll add it back in the executor)
-        cleaned_query = cleaned_query.rstrip(';').strip()
-        
-        return cleaned_query if cleaned_query else query_text.strip()
-    
-    def _extract_approach_from_label(self, label: str) -> str:
-        """Extract approach type from query label"""
-        label_lower = label.lower()
-        if 'simple' in label_lower:
-            return 'simple'
-        elif 'optimized' in label_lower or 'index' in label_lower:
-            return 'optimized'
-        elif 'alternative' in label_lower:
-            return 'alternative'
-        else:
-            return 'basic'
-    
-    def _parse_optimization_response(self, content: str) -> Dict[str, str]:
-        """Parse optimization response from LLM"""
-        result = {
-            'query': '',
-            'explanation': '',
-            'performance_impact': ''
-        }
-        
-        lines = content.split('\n')
-        current_section = None
-        current_content = []
-        
-        for line in lines:
-            line = line.strip()
-            if line.startswith('OPTIMIZED_QUERY:'):
-                if current_section and current_content:
-                    result[current_section] = '\n'.join(current_content).strip()
-                current_section = 'query'
-                current_content = []
-            elif line.startswith('OPTIMIZATION_EXPLANATION:'):
-                if current_section and current_content:
-                    result[current_section] = '\n'.join(current_content).strip()
-                current_section = 'explanation'
-                current_content = []
-            elif line.startswith('PERFORMANCE_IMPACT:'):
-                if current_section and current_content:
-                    result[current_section] = '\n'.join(current_content).strip()
-                current_section = 'performance_impact'
-                current_content = []
-            elif line and current_section:
-                current_content.append(line)
-        
-        # Add the last section
-        if current_section and current_content:
-            result[current_section] = '\n'.join(current_content).strip()
-        
-        # Clean the optimized query
-        if result['query']:
-            result['query'] = self._clean_query_text(result['query'])
-        
-        return result
-    
-    def check_model_availability(self) -> Dict[str, Any]:
-        """Check if required models are available"""
-        try:
-            url = f"{self.base_url}/api/tags"
-            response = requests.get(url, timeout=30)  # Shorter timeout for status check
-            response.raise_for_status()
-            
-            available_models = [model['name'] for model in response.json().get('models', [])]
-            
-            return {
-                'success': True,
-                'available_models': available_models,
-                'query_generation_model_available': self.query_generation_model in available_models,
-                'query_optimization_model_available': self.query_optimization_model in available_models
+                "success": True, 
+                "optimized_query": parsed_json.get("optimized_sql"),
+                "explanation": parsed_json.get("explanation"),
+                "model_used": self.query_optimization_model
             }
             
         except Exception as e:
-            logger.error(f"Model availability check error: {str(e)}")
-            return {
-                'success': False,
-                'error': f'Failed to check model availability: {str(e)}'
-            }
+            print(f"Error in optimize_query: {e}")
+            return {"success": False, "error": str(e)}
+
