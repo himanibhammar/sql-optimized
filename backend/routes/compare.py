@@ -3,7 +3,7 @@ import logging
 import time
 
 # Import the shared database manager
-from .database import db_manager
+from backend.routes.database import db_manager
 
 compare_bp = Blueprint('compare', __name__)
 logger = logging.getLogger(__name__)

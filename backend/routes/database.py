@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify
-from models.database import DatabaseManager
+from backend.models.database import DatabaseManager
 import logging
 
 logger = logging.getLogger(__name__)

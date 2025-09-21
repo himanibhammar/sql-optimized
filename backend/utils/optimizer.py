@@ -1,6 +1,6 @@
 import json
 # Import your actual LLM class
-from models.llm import OllamaLLM 
+from backend.models.llm import OllamaLLM 
 
 class QueryOptimizer:
     def __init__(self, llm_instance: OllamaLLM):

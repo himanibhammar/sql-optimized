@@ -53,6 +53,10 @@ class DatabaseManager:
         """Returns the stored database connection URI."""
         return self.db_uri
     
+    def get_dialect(self):
+        """Returns the database dialect."""
+        return self.db_type
+    
     def _connect_sqlite(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """Connect to SQLite database"""
         db_path = config.get('path', 'database.db')

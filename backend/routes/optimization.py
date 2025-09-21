@@ -4,11 +4,11 @@ from flask import Blueprint, request, jsonify
 import logging
 
 # Import shared components
-from .database import db_manager
-from models.llm import OllamaLLM
-from utils.query_analyzer import QueryAnalyzer
-from utils.performance import PerformanceAnalyzer
-from utils.optimizer import QueryOptimizer
+from backend.routes.database import db_manager
+from backend.models.llm import OllamaLLM
+from backend.utils.query_analyzer import QueryAnalyzer
+from backend.utils.performance import PerformanceAnalyzer
+from backend.utils.optimizer import QueryOptimizer
 
 optimization_bp = Blueprint('optimization', __name__)
 logger = logging.getLogger(__name__)

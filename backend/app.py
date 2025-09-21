@@ -14,16 +14,18 @@ app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret-key')
 app.config['DEBUG'] = os.getenv('FLASK_DEBUG', 'True').lower() == 'true'
 
 # Import routes
-from routes.database import database_bp
-from routes.query import query_bp
-from routes.optimization import optimization_bp
-from routes.compare import compare_bp
+from backend.routes.database import database_bp
+from backend.routes.query import query_bp
+from backend.routes.optimization import optimization_bp
+from backend.routes.compare import compare_bp
+from backend.routes.performance import performance_bp
 
 # Register blueprints
 app.register_blueprint(database_bp, url_prefix='/api/database')
 app.register_blueprint(query_bp, url_prefix='/api/query')
 app.register_blueprint(optimization_bp, url_prefix='/api/optimization')
 app.register_blueprint(compare_bp, url_prefix='/api/compare')
+app.register_blueprint(performance_bp, url_prefix='/api/performance')
 
 @app.route('/')
 def index():
@@ -40,6 +42,6 @@ def health_check():
 if __name__ == '__main__':
     app.run(
         host='0.0.0.0',
-        port=int(os.getenv('PORT', 5000)),
+        port=int(os.getenv('PORT', 5001)),
         debug=app.config['DEBUG']
     )

@@ -23,6 +23,9 @@ import {
   TableRow,
   TableCell,
   TableBody,
+  IconButton,
+  Tooltip,
+  TextField,
 } from '@mui/material';
 import {
   TrendingUp as TrendingUpIcon,
@@ -33,22 +36,12 @@ import {
   Warning as WarningIcon,
   Info as InfoIcon,
   TrendingDown as TrendingDownIcon,
+  ContentCopy as ContentCopyIcon,
+  Edit as EditIcon,
 } from '@mui/icons-material';
 import { optimizationAPI } from '../services/api';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import {
-
-  IconButton,
-  Tooltip,
-  TextField,
-} from '@mui/material';
-
-import {
-
-  ContentCopy as ContentCopyIcon,
-  Edit as EditIcon,
-} from '@mui/icons-material';
 
 
 const QueryOptimizer = ({ originalQuery, onOptimized, schema }) => {
